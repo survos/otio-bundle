@@ -111,7 +111,8 @@ final class RemotionProjector
                     'sourceStartSeconds' => $trim, 'motion' => $motion, 'gain' => $gain,
                     // Embedded video sound is opt-in; audio tracks own sound by default.
                     'muted' => 'video' === $media['kind'] && !($meta['embeddedAudio'] ?? false),
-                    'layout' => \in_array($meta['layout'] ?? null, ['lower-third', 'title', 'credits'], true) ? $meta['layout'] : 'editorial',
+                    'layout' => \in_array($meta['layout'] ?? null, ['lower-third', 'title', 'credits', 'chat'], true) ? $meta['layout'] : 'editorial',
+                    'chat' => $meta['chat'] ?? null,
                     'caption' => (string) ($meta['caption'] ?? ''), 'eyebrow' => (string) ($meta['eyebrow'] ?? ''),
                     'credit' => (string) ($media['credit'] ?? ''),
                     // Clip-relative opacity ramps; an upper layer fading in over the clip below is a crossfade.

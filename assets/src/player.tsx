@@ -25,7 +25,9 @@ export function mountOtioPlayer(element: HTMLElement, projection: Playback) {
       player.addEventListener('pause', pause);
       return () => {player.removeEventListener('frameupdate', frame);player.removeEventListener('play',play);player.removeEventListener('pause',pause);};
     }, []);
-    return <Player ref={ref} component={Composition} inputProps={{projection,motion,captions}}
+    // Each audio clip needs a shared audio tag while it plays or premounts; Remotion's default (5) is too few for
+    // a timeline with dialogue, effects, ambience and music layered together.
+    return <Player ref={ref} component={Composition} inputProps={{projection,motion,captions}} numberOfSharedAudioTags={sharedAudioTags(projection)}
       durationInFrames={projection.durationFrames} compositionWidth={projection.width} compositionHeight={projection.height}
       fps={projection.fps} controls clickToPlay showVolumeControls doubleClickToFullscreen
       renderCustomControls={() => <button type="button" data-otio-cc aria-pressed={captions} title={captions ? 'Hide captions' : 'Show captions'}
@@ -46,4 +48,16 @@ export function mountOtioPlayer(element: HTMLElement, projection: Playback) {
     setCaptions,
     unmount: () => root.unmount(),
   };
+}
+
+/** Most audio clips mounted at one time, counting the one second each premounts early, plus headroom. */
+export function sharedAudioTags(projection: {fps: number; clips: {kind: string; startFrame: number; durationFrames: number}[]}): number {
+  const edges: [number, number][] = [];
+  for (const clip of projection.clips) if (clip.kind === 'audio') {
+    edges.push([Math.max(0, clip.startFrame - Math.round(projection.fps)), 1], [clip.startFrame + clip.durationFrames, -1]);
+  }
+  edges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let open = 0, peak = 0;
+  for (const [, step] of edges) { open += step; peak = Math.max(peak, open); }
+  return Math.max(5, peak + 2);
 }

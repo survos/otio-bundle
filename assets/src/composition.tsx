@@ -7,7 +7,8 @@ import {AbsoluteFill, Easing, Img, Sequence, interpolate, Html5Audio as Audio, H
 export type PlaybackClip = {
   id: string; assetId: string; name: string; kind: 'image' | 'audio' | 'video'; url: string;
   startFrame: number; durationFrames: number; sourceStartSeconds: number; layer: number;
-  gain: number; muted: boolean; layout: 'editorial' | 'lower-third' | 'title' | 'credits'; caption: string; eyebrow: string; credit: string;
+  gain: number; muted: boolean; layout: 'editorial' | 'lower-third' | 'title' | 'credits' | 'chat'; caption: string; eyebrow: string; credit: string;
+  chat?: {previous?: {speaker: string; text: string}; outgoing?: boolean; time?: string};
   fadeInFrames?: number; fadeOutFrames?: number;
   motion: {fromScale: number; toScale: number; fromX: number; toX: number; fromY: number; toY: number};
 };
@@ -17,7 +18,7 @@ export type CompositionProps = {projection: Playback; motion: boolean; captions:
 const EASE = Easing.bezier(0.65, 0, 0.35, 1);
 /** 0→1→0 envelope: in over [start, start+len], out over [end-len, end] (frames, clip-relative). */
 function wipe(frame: number, start: number, end: number, len = 20): number {
-  if (end - start < 2 * len) return frame >= start && frame < end ? 1 : 0;
+  if (end - start <= 2 * len) return frame >= start && frame < end ? 1 : 0;
   return interpolate(frame, [start, start + len, end - len, end], [0, 1, 1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: EASE});
 }
 /** A left-to-right crop reveal, the way broadcast lower thirds wipe on and off. */
@@ -38,9 +39,41 @@ function Visual({clip, fps, motion, captions, level}: {clip: PlaybackClip; fps: 
   const lowerHold = Math.min(clip.durationFrames, Math.round(fps * 5.5));
   const lowerIn = (delay: number) => wipe(frame, 8 + delay, lowerHold - delay);
   const lowerOn = lower && frame < lowerHold;
-  // Title card: each element rises in after `seconds`; all clear 1.6s before the clip ends.
-  const titleIn = (seconds: number) => wipe(frame, Math.round(seconds * fps), clip.durationFrames - Math.round(1.6 * fps), Math.round(0.7 * fps));
+  // Title card: each element rises in after `seconds`; all clear 1.6s before the clip ends. A card shorter than
+  // five seconds (a trailer card) runs the same choreography proportionally faster, so it is still seen.
+  const pace = Math.min(1, clip.durationFrames / (5 * fps));
+  const titleIn = (seconds: number) => wipe(frame, Math.round(seconds * fps * pace), clip.durationFrames - Math.round(1.6 * fps * pace), Math.max(1, Math.round(0.7 * fps * pace)));
   const imageStyle: React.CSSProperties = {width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${x}% ${y}%`, transform: `scale(${scale})`, transformOrigin: `${x}% ${y}%`};
+  if (clip.layout === 'chat') {
+    const outgoing=clip.chat?.outgoing ?? false;
+    const previous=clip.chat?.previous;
+    const enter=interpolate(frame,[0,12],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+    const senderColor=clip.name.startsWith('Elizabeth')?'#cf286b':'#a36a20';
+    return <AbsoluteFill style={{background:'#142e2d',alignItems:'center',justifyContent:'center',fontFamily:'Arial, sans-serif'}}>
+      <div data-otio-chat style={{width:1120,height:650,borderRadius:22,overflow:'hidden',boxShadow:'0 18px 65px #0008',border:'2px solid #47706b',display:'flex',flexDirection:'column'}}>
+        <div style={{height:88,flexShrink:0,background:'#075e54',color:'white',display:'flex',alignItems:'center',padding:'0 28px',gap:18}}>
+          <div style={{width:52,height:52,borderRadius:'50%',background:'#d0e7d3',color:'#075e54',display:'grid',placeItems:'center',fontSize:28,fontWeight:700}}>S</div>
+          <div><div style={{fontSize:29,fontWeight:600}}>Sibs</div><div style={{fontSize:16,opacity:.8,marginTop:6}}>Elizabeth, Kathleen, Michael · Family group</div></div>
+          <div style={{marginLeft:'auto',fontSize:19,opacity:.85}}>WhatsApp</div><div style={{fontSize:30,marginLeft:18}}>⋮</div>
+        </div>
+        <div style={{flex:1,position:'relative',overflow:'hidden',backgroundColor:'#eee8df',backgroundImage:'radial-gradient(#b7b4a433 1.5px, transparent 1.5px)',backgroundSize:'22px 22px',padding:'18px 38px',display:'flex',flexDirection:'column',gap:15}}>
+          <div style={{alignSelf:'center',background:'#fff9',color:'#53615c',borderRadius:8,padding:'7px 16px',fontSize:15}}>The conversation that inspired the film</div>
+          {previous && <div style={{alignSelf:'flex-start',maxWidth:840,background:'#fffffff0',padding:'12px 20px',borderRadius:'0 13px 13px 13px',boxShadow:'0 1px 2px #0002',fontSize:20,color:'#59615c'}}>
+            <div style={{fontSize:17,fontWeight:700,color:previous.speaker.startsWith('Elizabeth')?'#cf286b':'#a36a20',marginBottom:7}}>{previous.speaker}</div>
+            {previous.text.length>135?previous.text.slice(0,132)+'…':previous.text}
+          </div>}
+          <div style={{alignSelf:outgoing?'flex-end':'flex-start',maxWidth:850,background:outgoing?'#d9fdd3':'#fff',padding:'18px 24px 12px',borderRadius:outgoing?'15px 0 15px 15px':'0 15px 15px 15px',boxShadow:'0 2px 3px #0002',opacity:enter,transform:`translateY(${(1-enter)*12}px)`}}>
+            {!outgoing && <div style={{fontSize:22,fontWeight:700,color:senderColor,marginBottom:12}}>{clip.name}</div>}
+            <div style={{fontSize:27,lineHeight:1.38,color:'#15211c'}}>{clip.caption}</div>
+            <div style={{fontSize:15,textAlign:'right',color:'#7b837c',marginTop:9}}>{clip.chat?.time ?? ''}{outgoing && <span style={{color:'#53bdeb',marginLeft:10}}>✓✓</span>}</div>
+          </div>
+        </div>
+        <div style={{height:65,flexShrink:0,background:'#f0f2f5',display:'flex',alignItems:'center',gap:18,padding:'0 24px',color:'#69767b',fontSize:25}}>
+          <span>＋</span><div style={{background:'white',borderRadius:10,flex:1,padding:'12px 20px',fontSize:19,color:'#9ba4a8'}}>Message</div><span style={{fontSize:22}}>◉</span>
+        </div>
+      </div>
+    </AbsoluteFill>;
+  }
   return <AbsoluteFill style={{background: 'transparent', opacity, overflow: 'hidden'}}>
     {clip.kind === 'image'
       ? <Img src={clip.url} style={imageStyle} data-otio-visual={clip.id}/>
