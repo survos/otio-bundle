@@ -2,30 +2,12 @@
   "name": "@survos/otio-bundle",
   "private": true,
   "version": "0.0.0",
-  "type": "module",
   "license": "SEE LICENSE IN ../LICENSE",
-  "scripts": {
-    "build": "esbuild src/player.tsx --bundle --format=esm --minify --legal-comments=linked --define:process.env.NODE_ENV=\\\"production\\\" --outfile=dist/player.js",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@remotion/bundler": "4.0.534",
-    "@remotion/player": "4.0.534",
-    "@remotion/renderer": "4.0.534",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "remotion": "4.0.534"
-  },
-  "devDependencies": {
-    "@types/react": "19.3.0",
-    "@types/react-dom": "19.3.0",
-    "esbuild": "0.28.2",
-    "typescript": "7.0.2"
-  },
+  "description": "Registers the player for AssetMapper. The player itself is the npm package @tacman1123/otio-player (github.com/tacman/otio-player); this bundle ships no JavaScript source or Node tooling.",
   "symfony": {
     "controllers": {},
     "importmap": {
-      "@survos/otio-bundle/player": "path:%PACKAGE%/dist/player.js"
+      "@tacman1123/otio-player": "^0.1.0"
     }
   }
 }

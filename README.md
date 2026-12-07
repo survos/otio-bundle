@@ -12,15 +12,16 @@ The bundle ships a prebuilt ESM player containing React and Remotion. Consumers
 use Symfony AssetMapper, without adding a React build to their application:
 
 ```js
-import {mountOtioPlayer} from '@survos/otio-bundle/player';
+import {mountOtioPlayer} from '@tacman1123/otio-player';
 const player = mountOtioPlayer(document.getElementById('player'), projection);
 ```
 
-The UX package metadata registers that import through Flex. In a linked consumer
-installed before this metadata existed, register it once:
+The player is the npm package [`@tacman1123/otio-player`](https://github.com/tacman/otio-player):
+one prebuilt ES module, loaded through the importmap, so neither the app nor its deployment
+needs Node. Flex registers it from the bundle's UX metadata; otherwise:
 
 ```bash
-php bin/console importmap:require @survos/otio-bundle/player --path=./vendor/survos/otio-bundle/assets/dist/player.js
+php bin/console importmap:require @tacman1123/otio-player
 ```
 
 Inject `Survos\OtioBundle\Playback\RemotionProjector` and call
@@ -53,15 +54,22 @@ features that another editor must reproduce.
 
 The player exposes play, pause, seekTo, getCurrentFrame, setMotion, setCaptions,
 and unmount; it emits otio:frame, otio:play, otio:pause and otio:captions DOM events.
-The control bar has a CC button that toggles the captions (also in fullscreen).
+The control bar has a CC button that toggles the captions (also in fullscreen), and a speed menu
+(0.75x to 2x).
+
+### Changing the player
+
+The player's source, tests and build live in the otio-player repo. Publish a new version there,
+then `php bin/console importmap:update @tacman1123/otio-player` in the app.
 
 ## Rendering to MP4
 
 `Survos\OtioBundle\Render\RemotionRenderer` (and `bin/console otio:render <playback.json>
 <out.mp4>`) render a playback projection with the same composition the browser player mounts,
-through Remotion's renderer in Node (`assets/render.mjs`). It is optional tooling for a workstation,
-not a web dependency: it needs Node.js and the render packages (`npm ci --prefix
-vendor/survos/otio-bundle/assets`); `unavailable()` reports what is missing instead of failing mid-run.
+through the `otio-render` CLI from the same npm package. It is optional tooling for a
+workstation, not a web or deployment dependency: `npm install -g @tacman1123/otio-player`
+(Node 20+), or set `OTIO_RENDER` to a checkout's `render.mjs`. `unavailable()` reports what is
+missing instead of failing mid-run.
 
 - Captions are off by default (publish them as a caption track); `--captions` burns them in.
 - `--scale=1.5` turns a 1280×720 composition into 1920×1080; `--still=<file.jpg>` also renders a
@@ -69,15 +77,7 @@ vendor/survos/otio-bundle/assets`); `unavailable()` reports what is missing inst
 - On macOS the installed Google Chrome is used: Remotion's downloaded headless shell crashes on
   macOS 27. Override with `--browser=<path>` or `REMOTION_BROWSER`.
 
-## Development
+## Licenses
 
-```bash
-cd assets
-npm ci
-npm run typecheck
-npm run build
-```
-
-Commit dist with source so Composer consumers do not need npm. Upstream notices
-are shipped beside the build. React and Remotion retain their own licenses;
+React and Remotion retain their own licenses;
 review Remotion's license for your intended usage. Our original code is MIT.
