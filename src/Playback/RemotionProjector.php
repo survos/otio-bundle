@@ -111,8 +111,9 @@ final class RemotionProjector
                     'sourceStartSeconds' => $trim, 'motion' => $motion, 'gain' => $gain,
                     // Embedded video sound is opt-in; audio tracks own sound by default.
                     'muted' => 'video' === $media['kind'] && !($meta['embeddedAudio'] ?? false),
-                    'layout' => \in_array($meta['layout'] ?? null, ['lower-third', 'title', 'credits', 'chat'], true) ? $meta['layout'] : 'editorial',
+                    'layout' => \in_array($meta['layout'] ?? null, ['lower-third', 'title', 'credits', 'chat', 'clipping'], true) ? $meta['layout'] : 'editorial',
                     'chat' => $meta['chat'] ?? null,
+                    'clipping' => isset($meta['clipping']) ? $this->clipping($meta['clipping'], $seconds, "$itemPath.metadata.survos.clipping") : null,
                     'caption' => (string) ($meta['caption'] ?? ''), 'eyebrow' => (string) ($meta['eyebrow'] ?? ''),
                     'credit' => (string) ($media['credit'] ?? ''),
                     // Clip-relative opacity ramps; an upper layer fading in over the clip below is a crossfade.
@@ -126,6 +127,51 @@ final class RemotionProjector
         }
 
         return ['version' => 1, 'title' => $timeline->name(), 'fps' => $fps, 'width' => $width, 'height' => $height, 'durationFrames' => $duration, 'fadeInFrames' => (int) round($fades['fadeInSeconds'] * $fps), 'fadeOutFrames' => (int) round($fades['fadeOutSeconds'] * $fps), 'clips' => $clips, 'diagnostics' => []];
+    }
+
+    /**
+     * A newspaper clipping scene (the `clipping` layout): the image's size, headline and quote-line boxes in
+     * image pixels, and clip-relative seconds for the headline, each line and the pull quote.
+     *
+     * @return array<string, mixed>
+     */
+    private function clipping(mixed $c, float $seconds, string $path): array
+    {
+        $box = static function (mixed $b) use ($path): array {
+            if (!\is_array($b) || 4 !== \count($b) || array_filter($b, static fn ($v) => !is_numeric($v) || !is_finite((float) $v))) {
+                throw new \DomainException("$path: a box is [x, y, width, height]");
+            }
+
+            return array_map('floatval', array_values($b));
+        };
+        $time = static function (mixed $v) use ($path, $seconds): float {
+            if (!is_numeric($v) || $v < 0 || $v > $seconds + 0.000001) {
+                throw new \DomainException("$path: times must fall within the clip");
+            }
+
+            return (float) $v;
+        };
+        if (!\is_array($c) || !is_numeric($c['width'] ?? null) || !is_numeric($c['height'] ?? null) || $c['width'] <= 0 || $c['height'] <= 0) {
+            throw new \DomainException("$path: width and height are required");
+        }
+
+        return [
+            'width' => (float) $c['width'], 'height' => (float) $c['height'],
+            'headline' => array_map($box, $c['headline'] ?? []),
+            'headlineAt' => isset($c['headlineAt']) ? $time($c['headlineAt']) : null,
+            'lines' => array_map(static fn (array $l) => ['box' => $box($l['box'] ?? null), 'start' => $time($l['start'] ?? null), 'end' => $time($l['end'] ?? null)], $c['lines'] ?? []),
+            'quote' => (string) ($c['quote'] ?? ''),
+            'pullAt' => $time($c['pullAt'] ?? $seconds),
+            'attribution' => (string) ($c['attribution'] ?? ''),
+            // Someone quoted in their own voice: their words, credit and portrait replace the pull quote while they speak.
+            'speaker' => \is_array($s = $c['speaker'] ?? null) ? [
+                'quote' => (string) ($s['quote'] ?? ''),
+                'attribution' => (string) ($s['attribution'] ?? ''),
+                'portrait' => \is_string($s['portrait'] ?? null) && preg_match('#^https?://#', $s['portrait']) ? $s['portrait'] : null,
+                'at' => $time($s['at'] ?? null),
+                'end' => $time($s['end'] ?? null),
+            ] : null,
+        ];
     }
 
     private function check(Node $node, string $path, bool $composition = false): void

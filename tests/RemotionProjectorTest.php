@@ -66,4 +66,35 @@ final class RemotionProjectorTest extends TestCase
         $this->expectExceptionMessage('unsupported Transition.1');
         (new RemotionProjector())->project($this->timeline([['OTIO_SCHEMA' => 'Transition.1']]), $this->resolve(...));
     }
+
+    public function testClippingScenesKeepTheirBoxesAndCues(): void
+    {
+        $clipping = ['width' => 947, 'height' => 853, 'headline' => [[80, 48, 848, 50]], 'headlineAt' => 5.9,
+            'lines' => [['box' => [510, 493, 404, 49], 'start' => 14.4, 'end' => 15.6]], 'quote' => 'Two boats already', 'pullAt' => 16, 'attribution' => 'Des Moines Courier'];
+        $clip = $this->item('Clip.1', 0, 600, 30) + ['metadata' => ['survos' => ['layout' => 'clipping', 'clipping' => $clipping]]];
+        $result = (new RemotionProjector())->project($this->timeline([$clip]), fn () => ['id' => 'a', 'url' => '/a.jpg', 'kind' => 'image']);
+        self::assertSame('clipping', $result['clips'][0]['layout']);
+        self::assertSame([510.0, 493.0, 404.0, 49.0], $result['clips'][0]['clipping']['lines'][0]['box']);
+        self::assertSame(5.9, $result['clips'][0]['clipping']['headlineAt']);
+    }
+
+    public function testClippingSpeakerKeepsTheirWordsPortraitAndTimes(): void
+    {
+        $clipping = ['width' => 900, 'height' => 800, 'lines' => [['box' => [0, 0, 10, 10], 'start' => 1, 'end' => 2]], 'pullAt' => 3,
+            'speaker' => ['quote' => 'In my judgment', 'attribution' => 'Gov. William M. Stone, January 14, 1868', 'portrait' => 'javascript:alert(1)', 'at' => 3, 'end' => 7]];
+        $clip = $this->item('Clip.1', 0, 300, 30) + ['metadata' => ['survos' => ['layout' => 'clipping', 'clipping' => $clipping]]];
+        $speaker = (new RemotionProjector())->project($this->timeline([$clip]), fn () => ['id' => 'a', 'url' => '/a.jpg', 'kind' => 'image'])['clips'][0]['clipping']['speaker'];
+        self::assertSame('In my judgment', $speaker['quote']);
+        self::assertNull($speaker['portrait'], 'only http(s) portraits are passed to the player');
+        self::assertSame([3.0, 7.0], [$speaker['at'], $speaker['end']]);
+    }
+
+    public function testClippingCueAfterTheClipIsRejected(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('within the clip');
+        $clipping = ['width' => 900, 'height' => 800, 'lines' => [['box' => [0, 0, 10, 10], 'start' => 1, 'end' => 30]]];
+        $clip = $this->item('Clip.1', 0, 300, 30) + ['metadata' => ['survos' => ['layout' => 'clipping', 'clipping' => $clipping]]];
+        (new RemotionProjector())->project($this->timeline([$clip]), fn () => ['id' => 'a', 'url' => '/a.jpg', 'kind' => 'image']);
+    }
 }
