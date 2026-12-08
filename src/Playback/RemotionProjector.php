@@ -119,6 +119,10 @@ final class RemotionProjector
                     // Clip-relative opacity ramps; an upper layer fading in over the clip below is a crossfade.
                     'fadeInFrames' => $clipFades['fadeInSeconds'], 'fadeOutFrames' => $clipFades['fadeOutSeconds'],
                 ];
+                // Rolling credits in sections (heading, groups of items, lines); the caption holds the same as text.
+                if ('credits' === ($meta['layout'] ?? null) && \is_array($meta['roll'] ?? null)) {
+                    $clips[array_key_last($clips)]['roll'] = $meta['roll'];
+                }
             }
             $duration = max($duration, (int) round($cursor * $fps));
         }
