@@ -119,6 +119,14 @@ final class RemotionProjector
                     // Clip-relative opacity ramps; an upper layer fading in over the clip below is a crossfade.
                     'fadeInFrames' => $clipFades['fadeInSeconds'], 'fadeOutFrames' => $clipFades['fadeOutSeconds'],
                 ];
+                // Closed captions timed in seconds of the clip ({text, start, end}), when the story knows them.
+                if (\is_array($meta['cues'] ?? null) && [] !== $meta['cues']) {
+                    $clips[array_key_last($clips)]['cues'] = array_values(array_filter(array_map(
+                        static fn (mixed $c): ?array => \is_array($c) && isset($c['text'], $c['start'], $c['end']) && is_numeric($c['start']) && is_numeric($c['end'])
+                            ? ['text' => (string) $c['text'], 'start' => (float) $c['start'], 'end' => (float) $c['end']] : null,
+                        $meta['cues'],
+                    )));
+                }
                 // Rolling credits in sections (heading, groups of items, lines); the caption holds the same as text.
                 if ('credits' === ($meta['layout'] ?? null) && \is_array($meta['roll'] ?? null)) {
                     $clips[array_key_last($clips)]['roll'] = $meta['roll'];
