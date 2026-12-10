@@ -116,6 +116,8 @@ final class RemotionProjector
                     'clipping' => isset($meta['clipping']) ? $this->clipping($meta['clipping'], $seconds, "$itemPath.metadata.survos.clipping") : null,
                     'caption' => (string) ($meta['caption'] ?? ''), 'eyebrow' => (string) ($meta['eyebrow'] ?? ''),
                     'credit' => (string) ($media['credit'] ?? ''),
+                    // A drawing made after this picture: the player dissolves from the picture to it.
+                    'drawn' => 'image' === $media['kind'] && \is_string($media['drawn'] ?? null) && preg_match('#^https?://#', $media['drawn']) ? $media['drawn'] : null,
                     // Clip-relative opacity ramps; an upper layer fading in over the clip below is a crossfade.
                     'fadeInFrames' => $clipFades['fadeInSeconds'], 'fadeOutFrames' => $clipFades['fadeOutSeconds'],
                 ];
