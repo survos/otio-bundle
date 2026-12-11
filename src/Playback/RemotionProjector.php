@@ -111,9 +111,10 @@ final class RemotionProjector
                     'sourceStartSeconds' => $trim, 'motion' => $motion, 'gain' => $gain,
                     // Embedded video sound is opt-in; audio tracks own sound by default.
                     'muted' => 'video' === $media['kind'] && !($meta['embeddedAudio'] ?? false),
-                    'layout' => \in_array($meta['layout'] ?? null, ['lower-third', 'title', 'credits', 'chat', 'clipping'], true) ? $meta['layout'] : 'editorial',
+                    'layout' => \in_array($meta['layout'] ?? null, ['lower-third', 'title', 'credits', 'chat', 'clipping', 'map'], true) ? $meta['layout'] : 'editorial',
                     'chat' => $meta['chat'] ?? null,
                     'clipping' => isset($meta['clipping']) ? $this->clipping($meta['clipping'], $seconds, "$itemPath.metadata.survos.clipping") : null,
+                    'map' => 'map' === ($meta['layout'] ?? null) ? $this->map($meta['map'] ?? null, $seconds, "$itemPath.metadata.survos.map") : null,
                     'caption' => (string) ($meta['caption'] ?? ''), 'eyebrow' => (string) ($meta['eyebrow'] ?? ''),
                     'credit' => (string) ($media['credit'] ?? ''),
                     // A drawing made after this picture: the player dissolves from the picture to it.
@@ -185,6 +186,70 @@ final class RemotionProjector
                 'at' => $time($s['at'] ?? null),
                 'end' => $time($s['end'] ?? null),
             ] : null,
+        ];
+    }
+
+    /**
+     * A map scene (the `map` layout): county shapes and counts by URL, the FIPS prefixes drawn and fitted, the
+     * counties that get a dot, and the census years the counter steps through.
+     *
+     * @return array<string, mixed>
+     */
+    private function map(mixed $m, float $seconds, string $path): array
+    {
+        $url = static fn (mixed $v): ?string => \is_array($v) && \is_string($v['url'] ?? null) && '' !== $v['url'] ? $v['url'] : null;
+        $prefixes = static function (mixed $v, string $key) use ($path): array {
+            if (!\is_array($v) || [] === $v || array_filter($v, static fn ($p) => !\is_string($p) || 1 !== preg_match('/^\d{2}(\d{3})?$/', $p))) {
+                throw new \DomainException("$path.$key: a list of state (2-digit) or county (5-digit) FIPS codes");
+            }
+
+            return array_values($v);
+        };
+        if (!\is_array($m) || null === $shapes = $url($m['shapes'] ?? null)) {
+            throw new \DomainException("$path: shapes.url is required");
+        }
+        $counties = [];
+        foreach ((array) ($m['counties'] ?? []) as $i => $c) {
+            if (!\is_array($c) || 1 !== preg_match('/^\d{5}$/', (string) ($c['fips'] ?? ''))) {
+                throw new \DomainException("$path.counties[$i]: fips is a 5-digit county code");
+            }
+            $values = \is_array($c['values'] ?? null) ? array_map('floatval', array_filter($c['values'], 'is_numeric')) : null;
+            $counties[] = array_filter([
+                'fips' => (string) $c['fips'],
+                'label' => isset($c['label']) ? (string) $c['label'] : null,
+                'side' => \in_array($c['side'] ?? null, ['left', 'right'], true) ? $c['side'] : null,
+                'values' => $values,
+                'perDot' => is_numeric($c['perDot'] ?? null) && $c['perDot'] > 0 ? (float) $c['perDot'] : null,
+            ], static fn (mixed $v): bool => null !== $v);
+        }
+        $years = array_values((array) ($m['years'] ?? []));
+        $ascending = $years;
+        sort($ascending);
+        if ([] === $years || array_filter($years, static fn ($y) => !\is_int($y)) || $ascending !== $years || \count(array_unique($years)) !== \count($years)) {
+            throw new \DomainException("$path.years: census years, ascending");
+        }
+        $data = $url($m['data'] ?? null);
+        if (null === $data && array_filter($counties, static fn (array $c): bool => !isset($c['values']))) {
+            throw new \DomainException("$path: data.url is required unless every county carries its values");
+        }
+
+        return [
+            'shapes' => ['url' => $shapes],
+            'data' => null === $data ? null : ['url' => $data],
+            'area' => $prefixes($m['area'] ?? null, 'area'),
+            'fit' => isset($m['fit']) ? $prefixes($m['fit'], 'fit') : null,
+            'counties' => $counties,
+            'years' => $years,
+            'places' => array_values(array_map(static fn (array $p): array => ['name' => (string) ($p['name'] ?? ''), 'lon' => (float) $p['lon'], 'lat' => (float) $p['lat']],
+                array_filter((array) ($m['places'] ?? []), static fn (mixed $p): bool => \is_array($p) && is_numeric($p['lon'] ?? null) && is_numeric($p['lat'] ?? null)))),
+            // density: one tiny dot per perDot people inside each county; proportional: one dot sized by area.
+            'style' => \in_array($m['style'] ?? null, ['density', 'proportional'], true) ? $m['style'] : 'density',
+            'perDot' => is_numeric($m['perDot'] ?? null) && $m['perDot'] > 0 ? (float) $m['perDot'] : 1000.0,
+            // When the counter starts and ends, in seconds of the clip; the player picks both when absent.
+            'from' => is_numeric($m['from'] ?? null) ? min($seconds, max(0.0, (float) $m['from'])) : null,
+            'to' => is_numeric($m['to'] ?? null) ? min($seconds, max(0.0, (float) $m['to'])) : null,
+            'title' => isset($m['title']) ? (string) $m['title'] : null,
+            'palette' => \is_array($m['palette'] ?? null) ? array_filter($m['palette'], static fn (mixed $v, mixed $k): bool => \is_string($v) && \is_string($k) && 1 === preg_match('/^otio-map-[a-z-]+$/', $k), \ARRAY_FILTER_USE_BOTH) : null,
         ];
     }
 

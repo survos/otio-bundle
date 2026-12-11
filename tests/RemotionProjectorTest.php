@@ -97,4 +97,45 @@ final class RemotionProjectorTest extends TestCase
         $clip = $this->item('Clip.1', 0, 300, 30) + ['metadata' => ['survos' => ['layout' => 'clipping', 'clipping' => $clipping]]];
         (new RemotionProjector())->project($this->timeline([$clip]), fn () => ['id' => 'a', 'url' => '/a.jpg', 'kind' => 'image']);
     }
+
+    public function testMapScenesKeepTheirCountiesYearsAndUrls(): void
+    {
+        $map = ['shapes' => ['url' => '/maps/us-counties-10m.json'], 'data' => ['url' => '/maps/census/counties-51.json'], 'area' => ['51', '11'], 'fit' => ['51'],
+            'counties' => [['fips' => '51157', 'perDot' => 100], ['fips' => '51107', 'side' => 'right', 'label' => 'Loudoun']], 'years' => [1950, 1980, 2020], 'from' => 2, 'to' => 99,
+            'places' => [['name' => 'Washington', 'lon' => -77.04, 'lat' => 38.9], ['name' => 'nowhere']], 'palette' => ['otio-map-dot' => '#fff', 'color' => 'red']];
+        $clip = $this->item('Clip.1', 0, 300, 30) + ['metadata' => ['survos' => ['layout' => 'map', 'map' => $map]]];
+        $result = (new RemotionProjector())->project($this->timeline([$clip]), fn () => ['id' => 'a', 'url' => '/maps/us-counties-10m.json', 'kind' => 'image'])['clips'][0];
+        self::assertSame('map', $result['layout']);
+        self::assertSame(['51', '11'], $result['map']['area']);
+        self::assertSame([['fips' => '51157', 'perDot' => 100.0], ['fips' => '51107', 'label' => 'Loudoun', 'side' => 'right']], $result['map']['counties']);
+        self::assertSame(['density', 1000.0], [$result['map']['style'], $result['map']['perDot']], 'dot density, one per 1000 people, by default');
+        self::assertSame([1950, 1980, 2020], $result['map']['years']);
+        self::assertSame(['url' => '/maps/census/counties-51.json'], $result['map']['data']);
+        self::assertSame([2.0, 10.0], [$result['map']['from'], $result['map']['to']], 'the counter stays within the clip');
+        self::assertSame([['name' => 'Washington', 'lon' => -77.04, 'lat' => 38.9]], $result['map']['places'], 'a place without coordinates is dropped');
+        self::assertSame(['otio-map-dot' => '#fff'], $result['map']['palette'], 'only map colour variables');
+    }
+
+    public function testMapYearsMustAscendAndCountiesNeedCounts(): void
+    {
+        $project = function (array $map): void {
+            $clip = $this->item('Clip.1', 0, 300, 30) + ['metadata' => ['survos' => ['layout' => 'map', 'map' => $map]]];
+            (new RemotionProjector())->project($this->timeline([$clip]), fn () => ['id' => 'a', 'url' => '/m.json', 'kind' => 'image']);
+        };
+        $base = ['shapes' => ['url' => '/m.json'], 'area' => ['51'], 'counties' => [['fips' => '51157', 'values' => ['1950' => 6112]]], 'years' => [1950]];
+        $project($base);
+        foreach ([
+            'years' => ['years' => [2020, 1950]],
+            'data.url' => ['counties' => [['fips' => '51157']]],
+            'fips' => ['counties' => [['fips' => 'Rappahannock']]],
+            'area' => ['area' => ['VA']],
+        ] as $message => $bad) {
+            try {
+                $project($bad + $base);
+                self::fail("accepted a bad $message");
+            } catch (\DomainException $e) {
+                self::assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
 }
